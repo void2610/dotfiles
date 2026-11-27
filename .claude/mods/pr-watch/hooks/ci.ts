@@ -11,7 +11,8 @@ export function ciSummaryOf(
   sawChecks: boolean,
 ): { state: CiState; done: number; total: number } {
   const total = rollup.length;
-  if (total === 0) return { state: sawChecks ? "pending" : "none", done: 0, total };
+  if (total === 0)
+    return { state: sawChecks ? "pending" : "none", done: 0, total };
   const states = rollup.map((c) =>
     (c.conclusion || c.state || c.status || "").toUpperCase(),
   );
