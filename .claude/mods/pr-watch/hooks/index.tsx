@@ -1,6 +1,6 @@
 import type { EngineInterface, Register } from "claude-code";
-import { type CiState, ciSummaryOf } from "./ci.ts";
-import { countCopilotReviews, type Review, reviewSettled } from "./reviews.ts";
+import { type CiState, ciSummaryOf } from "./ci";
+import { countCopilotReviews, type Review, reviewSettled } from "./reviews";
 import {
   afterFailure,
   afterSuccess,
