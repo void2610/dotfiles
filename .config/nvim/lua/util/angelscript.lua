@@ -132,9 +132,9 @@ function M.get_client(bufnr)
   return vim.lsp.get_clients({ name = "angelscript", bufnr = bufnr })[1] or vim.lsp.get_clients({ name = "angelscript" })[1]
 end
 
-local function save_then(uri, client, command, argument)
-  local bufnr = vim.uri_to_bufnr(uri)
-  local modified = vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].modified
+-- サーバーが渡す URI は小文字化されていて実在のバッファと一致しないため、コマンドを呼んだバッファを保存する
+local function save_then(bufnr, client, command, argument)
+  local modified = vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].modified
   if modified then
     vim.api.nvim_buf_call(bufnr, function()
       vim.cmd("silent write")
@@ -151,10 +151,10 @@ function M.setup_commands()
   -- 括弧の補完は blink.cmp の auto_brackets に任せる
   commands["angelscript.paren"] = function() end
   commands["angelscript.saveAndCreateBlueprint"] = function(cmd, ctx)
-    save_then(cmd.arguments[1], vim.lsp.get_client_by_id(ctx.client_id), "angelscript.createBlueprint", cmd.arguments[2])
+    save_then(ctx.bufnr, vim.lsp.get_client_by_id(ctx.client_id), "angelscript.createBlueprint", cmd.arguments[2])
   end
   commands["angelscript.saveAndEditAsset"] = function(cmd, ctx)
-    save_then(cmd.arguments[1], vim.lsp.get_client_by_id(ctx.client_id), "angelscript.editAsset", cmd.arguments[2])
+    save_then(ctx.bufnr, vim.lsp.get_client_by_id(ctx.client_id), "angelscript.editAsset", cmd.arguments[2])
   end
   -- 空のファイルに出るテンプレート挿入のコードレンズ
   commands["editor.action.insertSnippet"] = function(cmd)
