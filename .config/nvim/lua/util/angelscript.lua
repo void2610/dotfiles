@@ -238,11 +238,10 @@ function M.api_picker(root, bufnr)
       return { { icon, hl }, { " " }, { item.label } }
     end,
     finder = function(_, ctx)
-      local method = root and "angelscript/getAPI" or "angelscript/getAPISearch"
-      local param = root or ctx.filter.search
-      if not root and param == "" then
-        return {}
-      end
+      -- 検索語が空のときは VSCode のツリーと同じく最上位の名前空間を並べ、そこから辿れるようにする
+      local browsing = root ~= nil or ctx.filter.search == ""
+      local method = browsing and "angelscript/getAPI" or "angelscript/getAPISearch"
+      local param = browsing and (root or "") or ctx.filter.search
       return function(cb)
         local results
         -- finder の coroutine の中から LSP の要求を出すと戻ってこないため、メインループから出して結果を待つ
