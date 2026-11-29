@@ -27,13 +27,14 @@ text=$(printf '%s' "$text" | perl -CSD -Mutf8 -pe 's/(誰|だれ)も見て(い)?
 pattern='(確かめ|調べ|見|聞い|試し)て(い)?(ない|ません|なかった)|読んで(い)?(ない|ません|なかった)|(確かめ|調べ)られ(てい)?(ない|ません|なかった)|(確認|検証|照合|突き合わせ|裏取り|実測|動作確認)(は|を|が)?(して|できて|でき|されて)(い)?(ない|ません|なかった)|未確認|未検証|未読|未調査|未照合|裏取りなし|確認なし|要確認|確認待ち'
 hit=$(echo "$text" | grep -oE "$pattern" | sort -u | head -5 | paste -sd '、' -)
 
-# かなを含まず英語の機能語が3つ以上ある段落は、日本語で答えるべきところを英語で書いた段落とみなす
+# かなを含まず、英語の機能語が3つ以上か、機能語を含む英小文字の語が3つ以上ある段落は、日本語で書くべき段落を英語で書いたとみなす
 english=$(printf '%s' "$raw" | perl -0 -CSD -Mutf8 -ne '
   s/```.*?```//gs; s/`[^`\n]*`//g; s/「[^「」]*」//g; s{https?://\S+}{}g;
   for my $p (split /\n\s*\n/) {
     next if $p =~ /[\p{Hiragana}\p{Katakana}]/;
     my $n = () = $p =~ /\b(?:the|and|is|are|to|of|in|for|that|this|with|was|it|not|be)\b/gi;
-    if ($n >= 3) { (my $s = $p) =~ s/\s+/ /g; print substr($s, 0, 60), "\n"; last }
+    my $w = () = $p =~ /\b[a-z]{2,}\b/g;
+    if ($n >= 3 || ($n >= 1 && $w >= 3)) { (my $s = $p) =~ s/\s+/ /g; print substr($s, 0, 60), "\n"; last }
   }')
 
 counter="${TMPDIR:-/tmp}/claude-unverified-redo-${session_id}"
