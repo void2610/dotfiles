@@ -208,17 +208,24 @@ local function api_item(api)
   return { text = api.label, label = api.label, api = api, kind = kind }
 end
 
-local function api_details(client, api)
-  if api.type == "namespace" then
-    return "# " .. api.label .. "\n\n<CR> で中身を開く"
+-- vscode-jsonrpc は配列の params を引数へ展開して渡すので、引数 1 つを配列で包む
+local function api_request_sync(client, bufnr, method, param)
+  local result = client:request_sync(method, { param }, 2000, bufnr)
+  return result and result.result
+end
+
+local function api_details(client, bufnr, item)
+  if item.api.type == "namespace" then
+    return "# " .. item.api.label .. "\n\n<CR> で中身を開く"
   end
-  local result = client:request_sync("angelscript/getAPIDetails", api.data, 1000)
-  return result and result.result or "(詳細を取得できませんでした)"
+  item.details = item.details or api_request_sync(client, bufnr, "angelscript/getAPIDetails", item.api.data)
+  return item.details or "(詳細を取得できませんでした)"
 end
 
 -- VSCode 拡張のサイドバーにある API ブラウザ。root を渡すと名前空間の中身、無ければ全体を検索する
-function M.api_picker(root)
-  local client = M.get_client(0)
+function M.api_picker(root, bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local client = M.get_client(bufnr)
   if not client then
     vim.notify("angelscript の LSP が起動していません", vim.log.levels.WARN)
     return
@@ -237,24 +244,29 @@ function M.api_picker(root)
         return {}
       end
       return function(cb)
-        client:request(method, param, function(_, result)
-          for _, api in ipairs(result or {}) do
-            cb(api_item(api))
-          end
-          ctx.async:resume()
+        local results
+        -- finder の coroutine の中から LSP の要求を出すと戻ってこないため、メインループから出して結果を待つ
+        vim.schedule(function()
+          client:request(method, { param }, function(_, result)
+            results = result or {}
+            ctx.async:resume()
+          end, bufnr)
         end)
         ctx.async:suspend()
+        for _, api in ipairs(results or {}) do
+          cb(api_item(api))
+        end
       end
     end,
     preview = function(ctx)
       ctx.preview:reset()
-      ctx.preview:set_lines(vim.split(api_details(client, ctx.item.api), "\n"))
+      ctx.preview:set_lines(vim.split(api_details(client, bufnr, ctx.item), "\n"))
       ctx.preview:highlight({ ft = "markdown" })
     end,
     confirm = function(picker, item)
-      if item.api.type == "namespace" then
+      if item and item.api.type == "namespace" then
         picker:close()
-        M.api_picker(item.api.id)
+        M.api_picker(item.api.id, bufnr)
       end
     end,
   })
