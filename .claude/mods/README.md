@@ -35,7 +35,7 @@ Claude Code の function hooks (`CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1`) で動く
 - テスト: 判断は `hooks/` の副作用のない `.ts` に切り出し、`<mod>/tests/*.test.ts` に node:test で書く。`cd .claude/mods && node --test */tests/*.test.ts` で走る (Node の型除去で `.ts` を直接読むので、テストからは拡張子付きで import する)
 - フックの流れ (gh の応答・ブランチ移動・起こす文面) は `<mod>/*.test.ts` (Mod 直下) に `claude-code/testing` で書き、`claude plugin test <mod>` で走らせる。`$.process.run` / `$.store` を test の `on` で答え、タイマーは `mock.clock` で進める。この実行は `tests/` の node:test も読もうとして load 失敗を出すので、Mod 直下のファイルの結果だけを見る
 - `~/.claude/mods` の Mod は起動時に読み込まれ、編集は動いているセッションに反映されない。実地で確かめるのは新しいセッションから
-- 型生成: `claude -p "/plugin-types .claude/mods/types"` (`types/` と `node_modules/` は gitignore)
+- 型: 生成コマンドは無く、エンジンが書く。plugin-authoring スキルを読み込むと、そのビルドの API と組み込みツールを収めた `claude-code.d.ts` が書かれ、読み込み結果にパスが出るので `types/claude-code.d.ts` へ複写する (`types/` と `node_modules/` は gitignore)
 - biome はリポジトリルートから実行すると nested root エラーになるため、この `mods/` ディレクトリから実行する
 - 同一イベントの matcher なし重複登録はエンジンに拒否されるため、イベント登録は各 Mod の `index.ts(x)` に束ねる
 - 自前登録ツールや `Artifact` 等、生成型の tool union に無いツールの `tool.call` matcher は RegExp で書く

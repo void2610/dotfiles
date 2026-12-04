@@ -11,10 +11,17 @@ test("チェックを見た後の 0 件は push 直後の未登録として待�
 });
 
 test("走っているチェックがあれば待ち、すべて成功なら成功", () => {
-  assert.equal(ciSummaryOf([{ conclusion: "SUCCESS" }, { status: "QUEUED" }], true).state, "pending");
+  assert.equal(
+    ciSummaryOf([{ conclusion: "SUCCESS" }, { status: "QUEUED" }], true).state,
+    "pending",
+  );
   assert.equal(ciSummaryOf([{ conclusion: "SUCCESS" }], true).state, "pass");
 });
 
 test("失敗が 1 つでもあれば失敗", () => {
-  assert.equal(ciSummaryOf([{ conclusion: "SUCCESS" }, { conclusion: "FAILURE" }], true).state, "fail");
+  assert.equal(
+    ciSummaryOf([{ conclusion: "SUCCESS" }, { conclusion: "FAILURE" }], true)
+      .state,
+    "fail",
+  );
 });
