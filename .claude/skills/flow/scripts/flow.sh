@@ -40,16 +40,25 @@ stack_position() {
 
 # 過去に PR が数件あっても直近が main 直コミット中心なら直コミット運用なので、flow の対象外にする
 uses_prs() {
-  local recent pr_commits hits=0 total=0 sha
+  local recent pr_commits hits=0 total=0 sha head cache
   recent=$(git log --first-parent -20 --format=%H "origin/$default_branch" 2>/dev/null) || return 0
   [[ -n "$recent" ]] || return 1
+  # HUD が 5 秒ごとに全セッションで status を引き gh の上限を使い切るので、判定はデフォルトブランチの先端ごとに 1 回だけ gh で行う
+  head=${recent%%$'\n'*}
+  cache="$(git rev-parse --git-common-dir 2>/dev/null)/flow-uses-prs"
+  if [[ -f "$cache" ]] && [[ "$(cut -d' ' -f1 "$cache")" == "$head" ]]; then
+    [[ "$(cut -d' ' -f2 "$cache")" == "1" ]]
+    return
+  fi
   # squash / rebase マージは merge commit にならないため、PR の mergeCommit と突き合わせて数える
   pr_commits=$(gh pr list --state merged --limit 100 --json mergeCommit -q '.[].mergeCommit.oid' 2>/dev/null) || return 0
   for sha in $recent; do
     total=$((total + 1))
     grep -qx "$sha" <<<"$pr_commits" && hits=$((hits + 1))
   done
-  ((hits * 2 >= total))
+  if ((hits * 2 >= total)); then echo "$head 1" >"$cache"; return 0; fi
+  echo "$head 0" >"$cache"
+  return 1
 }
 
 require_state() { [[ -f "$state_file" ]] || die "状態ファイルがない。先に flow.sh init \"<goal>\" を実行すること"; }
