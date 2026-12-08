@@ -36,7 +36,7 @@ export const register: Register = (on) => {
     const isPublish = (args.action ?? "publish") === "publish" && !args.asset;
     if (isPublish && args.file_path && EPHEMERAL.test(args.file_path)) {
       return {
-        deny: `一時ディレクトリからの publish は禁止。ファイルを ${ARCHIVE_DIR}/ へ内容が分かる kebab-case 名で保存し直し、そこから publish し直すこと (セッション終了後もソースを残すため)。`,
+        deny: `一時ディレクトリからの publish は禁止。ファイルを ${ARCHIVE_DIR}/ へ内容が分かる kebab-case 名で保存し直し、そこから publish し直すこと (セッション終了後もソースを残すため)。${ARCHIVE_DIR} が作業ディレクトリの外で Artifact が読めないときは、そこに残したうえで、作業ディレクトリの中の git に入らない置き場 (.git/ の下など) へ写して publish する。`,
       };
     }
     return next(e);

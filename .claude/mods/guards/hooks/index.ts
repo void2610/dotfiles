@@ -5,6 +5,7 @@ import { commentStyleNote } from "./comment-style-guard";
 import { explainDiffNote } from "./explain-diff-trigger";
 import { ghStackHelpNote } from "./gh-stack-help";
 import { gitSkillDeny } from "./git-skill-enforcer";
+import { playModeDeny } from "./play-mode-guard";
 import { resetRestackNote } from "./reset-restack-hint";
 import { taskContractNote } from "./task-contract-trigger";
 import { enterWorktreeDeny, worktreeAddDeny } from "./worktree-guard";
@@ -28,7 +29,8 @@ export const register: Register = (on) => {
     const deny =
       gitSkillDeny(e.command) ??
       branchTrackDeny(e.command) ??
-      worktreeAddDeny(e.command);
+      worktreeAddDeny(e.command) ??
+      playModeDeny(e.command);
     if (deny !== undefined) return { deny };
     return next(e);
   });

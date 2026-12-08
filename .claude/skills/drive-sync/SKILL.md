@@ -20,11 +20,14 @@ Google Drive 共有フォルダ → `~/Documents/rclone/<repo>` の**一方向**
 ```bash
 ~/.claude/skills/drive-sync/scripts/sync.sh status [repo]  # 差分確認 (dry-run)
 ~/.claude/skills/drive-sync/scripts/sync.sh pull [repo]    # 同期 + md の埋め込み画像切り出し
+~/.claude/skills/drive-sync/scripts/sync.sh diff [repo]    # 直前の pull で置き換わった版との差分 (md/csv は本文の diff)
 ~/.claude/skills/drive-sync/scripts/sync.sh ls [repo]      # Drive 側のファイル一覧
 ~/.claude/skills/drive-sync/scripts/sync.sh list           # 登録済みプロジェクト一覧
 ```
 
 素材を参照するタスクでは、まず `status` を実行し、差分があれば `pull` してから読む。
+
+「更新して差分を確認」と言われたら `pull` の後に `diff` を実行する。`pull` は置き換え・削除される前の版を `~/Documents/rclone/_backup/<repo>/<日時>/` に退避する (直近 10 世代)。Google ドキュメントは Drive API から最新版しか取れないので、旧版の本文はこの退避版にしか無い。
 
 `status` / `pull` の末尾に出る「フォルダの補足」に、どのフォルダがゲーム用素材でどれが広報・参考資料かが書いてある。探索範囲はこれに従って決め、ゲーム実装のタスクでは広報・旧版フォルダを参照しない。
 
