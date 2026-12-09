@@ -31,9 +31,15 @@ export const register: Register = (on) => {
   });
 
   // 生成型の tool union に Artifact が無いため RegExp matcher で束縛する
-  on("tool.call", { tool: /^Artifact$/ }, (_$, e, next) => {
+  on("tool.call", { tool: /^Artifact$/ }, async (_$, e, next) => {
     const args = e as unknown as ArtifactArgs;
     const isPublish = (args.action ?? "publish") === "publish" && !args.asset;
+    if (isPublish && args.file_path && /\.html?$/.test(args.file_path)) {
+      // テンプレートの差し込み口を埋め忘れたまま見出しに {{TITLE}} が出るページを出さない (2026-12-09)
+      const left = [...new Set(((await _$.fs.read(args.file_path).catch(() => "")) as string).match(/\{\{[A-Z_]+\}\}/g) ?? [])];
+      if (left.length)
+        return { deny: `テンプレートの差し込み口が埋まっていない: ${left.join(" ")}。全部埋めてから publish すること。` };
+    }
     if (isPublish && args.file_path && EPHEMERAL.test(args.file_path)) {
       return {
         deny: `一時ディレクトリからの publish は禁止。ファイルを ${ARCHIVE_DIR}/ へ内容が分かる kebab-case 名で保存し直し、そこから publish し直すこと (セッション終了後もソースを残すため)。${ARCHIVE_DIR} が作業ディレクトリの外で Artifact が読めないときは、そこに残したうえで、作業ディレクトリの中の git に入らない置き場 (.git/ の下など) へ写して publish する。`,
