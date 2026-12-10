@@ -1,4 +1,5 @@
 import type { Register } from "claude-code";
+import { explanationDeny, explanationProblems } from "./explanation.ts";
 
 const ARCHIVE_DIR = "~/Documents/claude-artifacts";
 
@@ -13,14 +14,29 @@ const EXPLANATION_DENY = `解説ページを一時ディレクトリに置くの
 
 type ArtifactArgs = { action?: string; file_path?: string; asset?: boolean };
 
+const OPEN_EXPLANATION =
+  /(?:^|[\s;&|(])open\s+(?:-[a-zA-Z]+\s+)*['"]?([^\s'"]*claude-artifacts\/[^\s'"]*explanation[^\s'"]*\.html)/;
+
 export const register: Register = (on) => {
   on("tool.call", { tool: "Write" }, (_$, e, next) => {
     if (EPHEMERAL.test(e.file_path) && EXPLANATION.test(e.file_path))
       return { deny: EXPLANATION_DENY };
+    if (EXPLANATION.test(e.file_path)) {
+      const problems = explanationProblems(e.content ?? "");
+      if (problems.length) return { deny: explanationDeny(problems) };
+    }
     return next(e);
   });
 
-  on("tool.call", { tool: "Bash" }, (_$, e, next) => {
+  on("tool.call", { tool: "Bash" }, async (_$, e, next) => {
+    // Write 以外 (REPL の write・heredoc) で書いたページも、開く前に対象を見る
+    const opened = OPEN_EXPLANATION.exec(e.command)?.[1];
+    if (opened) {
+      const path = opened.replace(/^~/, (await _$.env.get("HOME")) ?? "~");
+      const html = (await _$.fs.read(path).catch(() => "")) as string;
+      const problems = explanationProblems(html);
+      if (problems.length) return { deny: explanationDeny(problems) };
+    }
     // 一時ディレクトリから正しい置き場へ移すコマンドは通す
     if (
       EPHEMERAL_EXPLANATION_IN_COMMAND.test(e.command) &&
@@ -36,9 +52,16 @@ export const register: Register = (on) => {
     const isPublish = (args.action ?? "publish") === "publish" && !args.asset;
     if (isPublish && args.file_path && /\.html?$/.test(args.file_path)) {
       // テンプレートの差し込み口を埋め忘れたまま見出しに {{TITLE}} が出るページを出さない (2026-12-09)
-      const left = [...new Set(((await _$.fs.read(args.file_path).catch(() => "")) as string).match(/\{\{[A-Z_]+\}\}/g) ?? [])];
+      const html = (await _$.fs.read(args.file_path).catch(() => "")) as string;
+      const left = [...new Set(html.match(/\{\{[A-Z_]+\}\}/g) ?? [])];
       if (left.length)
-        return { deny: `テンプレートの差し込み口が埋まっていない: ${left.join(" ")}。全部埋めてから publish すること。` };
+        return {
+          deny: `テンプレートの差し込み口が埋まっていない: ${left.join(" ")}。全部埋めてから publish すること。`,
+        };
+      if (EXPLANATION.test(args.file_path)) {
+        const problems = explanationProblems(html);
+        if (problems.length) return { deny: explanationDeny(problems) };
+      }
     }
     if (isPublish && args.file_path && EPHEMERAL.test(args.file_path)) {
       return {
