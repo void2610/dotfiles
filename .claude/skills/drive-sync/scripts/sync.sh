@@ -4,6 +4,9 @@ set -euo pipefail
 CONFIG_DIR="${HOME}/.config/drive-sync"
 PROJECTS_CONF="${CONFIG_DIR}/projects.conf"
 DEST_ROOT="${HOME}/Documents/rclone"
+BACKUP_ROOT="${DEST_ROOT}/_backup"
+# 置き換え前の版を残す世代数 (pull ごとに 1 世代)
+BACKUP_KEEP=10
 REMOTE="${DRIVE_SYNC_REMOTE:-gdrive}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # 他人所有の共有フォルダでは ListR (--fast-list 含む) がフォルダ単位で中身を取りこぼすため無効化する
@@ -15,7 +18,7 @@ die() {
 }
 
 usage() {
-  echo "usage: $(basename "$0") <pull|status|ls|list> [repo]" >&2
+  echo "usage: $(basename "$0") <pull|status|diff|ls|list> [repo]" >&2
   exit 2
 }
 
@@ -80,7 +83,12 @@ shift
 case "$cmd" in
   pull)
     repo="$(resolve_repo "${1:-}")"
-    run_rclone_sync "$repo" --stats-one-line -v
+    # 置き換え・削除される前の版を退避し、diff で本文の差分を出せるようにする
+    backup="${BACKUP_ROOT}/${repo}/$(date +%Y%m%d-%H%M%S)"
+    run_rclone_sync "$repo" --stats-one-line -v --backup-dir "$backup"
+    if [ -d "${BACKUP_ROOT}/${repo}" ]; then
+      ls -1d "${BACKUP_ROOT}/${repo}"/*/ 2>/dev/null | sort -r | tail -n +$((BACKUP_KEEP + 1)) | while read -r old; do rm -rf "$old"; done
+    fi
     python3 "${SCRIPT_DIR}/extract_images.py" "${DEST_ROOT}/${repo}"
     echo "drive-sync: ${DEST_ROOT}/${repo} を更新しました"
     print_notes "$repo"
@@ -94,6 +102,25 @@ case "$cmd" in
     diff_lines="$(grep 'Skipped' <<<"$out" || true)"
     echo "${diff_lines:-drive-sync: 差分なし}"
     print_notes "$repo"
+    ;;
+  diff)
+    repo="$(resolve_repo "${1:-}")"
+    latest="$(ls -1d "${BACKUP_ROOT}/${repo}"/*/ 2>/dev/null | sort | tail -n 1 || true)"
+    [ -n "$latest" ] || die "${repo} の退避版がありません (pull で置き換えが起きると作られます)"
+    latest="${latest%/}"
+    echo "drive-sync: ${latest} と現在の版の差分"
+    (cd "$latest" && find . -type f | sort) | while read -r rel; do
+      rel="${rel#./}"
+      cur="${DEST_ROOT}/${repo}/${rel}"
+      if [ ! -e "$cur" ]; then
+        echo "=== 削除: ${rel}"
+        continue
+      fi
+      case "$rel" in
+        *.md | *.csv | *.txt) diff -u --label "旧/${rel}" --label "新/${rel}" "${latest}/${rel}" "$cur" || true ;;
+        *) echo "=== 置き換え (バイナリ): ${rel}" ;;
+      esac
+    done
     ;;
   ls)
     repo="$(resolve_repo "${1:-}")"
