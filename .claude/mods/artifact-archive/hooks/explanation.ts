@@ -16,3 +16,5 @@ export const explanationProblems = (html: string): string[] => {
 };
 export const explanationDeny = (problems: string[]) =>
   `解説ページの対象が欠けている: ${problems.join("。")}。対象を入れてから書き直す・開くこと。`;
+export const explanationMissing = (path: string) =>
+  `開く解説ページ ${path} がまだ無い。ページを書くコマンドと開くコマンドを分け、書き終えてから開くこと (開く前に中身の対象を見るため)。`;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { explanationProblems } from "../hooks/explanation.ts";
+import { explanationMissing, explanationProblems } from "../hooks/explanation.ts";
 
 const page = (link: string) =>
   `<h1>t</h1>\n<p class="source-link">対象: ${link}</p>`;
@@ -39,4 +39,10 @@ test("差し込み口が残っていれば止める", () => {
       .length,
     2,
   );
+});
+
+test("まだ無いページは対象の欠けでなく、書いてから開くよう言う", () => {
+  const msg = explanationMissing("/a/2026-01-01-explanation-x.html");
+  assert.match(msg, /まだ無い/);
+  assert.doesNotMatch(msg, /対象が欠けている/);
 });

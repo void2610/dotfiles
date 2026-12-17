@@ -1,5 +1,5 @@
 import type { Register } from "claude-code";
-import { explanationDeny, explanationProblems } from "./explanation.ts";
+import { explanationDeny, explanationMissing, explanationProblems } from "./explanation.ts";
 
 const ARCHIVE_DIR = "~/Documents/claude-artifacts";
 
@@ -33,7 +33,9 @@ export const register: Register = (on) => {
     const opened = OPEN_EXPLANATION.exec(e.command)?.[1];
     if (opened) {
       const path = opened.replace(/^~/, (await _$.env.get("HOME")) ?? "~");
-      const html = (await _$.fs.read(path).catch(() => "")) as string;
+      const html = (await _$.fs.read(path).catch(() => null)) as string | null;
+      // 同じコマンドで書いてから開くと、判定の時点ではまだ無いので対象の欠けと取り違える
+      if (html === null) return { deny: explanationMissing(path) };
       const problems = explanationProblems(html);
       if (problems.length) return { deny: explanationDeny(problems) };
     }
