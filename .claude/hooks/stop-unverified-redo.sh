@@ -6,7 +6,7 @@ session_id=$(echo "$input" | jq -r '.session_id // "none"')
 # Stop の時点で transcript に最後の応答がまだ書かれていない回があるため、入力の last_assistant_message も見る
 last=$(echo "$input" | jq -r '.last_assistant_message // empty')
 
-# 直近のユーザー入力より後の assistant のテキストだけを見る
+# 直近のユーザー入力より後の assistant のテキストだけを見る。記録は数百 MB になるので末尾の 3000 行だけを読む
 text=""
 if [ -f "$transcript" ]; then
   text=$(jq -rs '
@@ -14,7 +14,7 @@ if [ -f "$transcript" ]; then
     | .[(($u // -1) + 1):]
     | map(select(.type == "assistant") | .message.content[]? | select(.type == "text") | .text)
     | join("\n")
-  ' "$transcript" 2>/dev/null)
+  ' < <(tail -n 3000 "$transcript") 2>/dev/null)
 fi
 text="${text}"$'\n'"${last}"
 raw="$text"
