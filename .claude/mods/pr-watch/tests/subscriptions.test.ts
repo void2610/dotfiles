@@ -45,6 +45,18 @@ test("確認した PR は 5 分空けてから取り直す", () => {
   );
 });
 
+test("急ぐ PR は 5 分を待たずに取り直し、今いるブランチの PR は含めない", () => {
+  const subs = deferred(
+    deferred(subscribe(subscribe([], 353, url), 354, url), 353, now),
+    354,
+    now,
+  );
+  assert.deepEqual(
+    dueOthers(subs, 354, now + 1, new Set([353, 354])).map((s) => s.number),
+    [353],
+  );
+});
+
 test("閉じた PR は購読から外す", () => {
   assert.equal(unsubscribe(subscribe([], 353, url), 353).length, 0);
 });

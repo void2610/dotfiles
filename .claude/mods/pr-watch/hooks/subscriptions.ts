@@ -21,8 +21,13 @@ export function dueOthers(
   subs: readonly Sub[],
   currentNumber: number | undefined,
   now: number,
+  // 間隔を待たずに取り直す PR
+  hurried: ReadonlySet<number> = new Set(),
 ): Sub[] {
-  return subs.filter((s) => s.number !== currentNumber && now >= s.nextAt);
+  return subs.filter(
+    (s) =>
+      s.number !== currentNumber && (now >= s.nextAt || hurried.has(s.number)),
+  );
 }
 
 export function deferred(
