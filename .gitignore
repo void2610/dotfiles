@@ -23,3 +23,5 @@ outputs/
 /.claude/skills/.trash/
 # npm 系 CLI の更新確認キャッシュ。~/.config が dotfiles を指すため、実行のたびに作られる
 /.config/configstore/update-notifier-*.json
+/.config/claude-sdk-chat
+/.config/quartetto
