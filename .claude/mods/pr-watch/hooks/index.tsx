@@ -364,9 +364,14 @@ async function onOpen(
     if (await $.store.get(doneKey)) await $.store.set(doneKey, "");
   } else if (!(await $.store.get(doneKey)) && canNotify(w.prNumber)) {
     await $.store.set(doneKey, "1");
+    // CI が 1 つも無いのは合格ではないので、テストが通ったと読める文にしない
+    const ciText =
+      ci === "none"
+        ? "には CI の結果が 1 つも付いておらず (CI の無いリポジトリか、変更したファイルが CI の走る条件に入っていない)"
+        : "の CI が全て完了し";
     await wake(
       $,
-      `PR #${w.prNumber} の CI が全て完了し、Copilot レビューの未解決スレッドも無い。flow 中なら flow の手順に従い次のフェーズへ進め。`,
+      `PR #${w.prNumber} ${ciText}、Copilot レビューの未解決スレッドも無い。flow 中なら flow の手順に従い次のフェーズへ進め。`,
     );
   }
 

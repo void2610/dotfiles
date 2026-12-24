@@ -111,15 +111,16 @@ test("/pr-watch で取り直したときも、CI の失敗でセッションを�
   );
 });
 
-// ターン中に CI が通った PR を、ターンの終わりにどう伝えるかを見る。atTurnEnd はターンが終わるまでに変わった後の CI の結果
+type Check = { conclusion?: string; status?: string };
+
+// ターン中に CI の結果を見た PR を、ターンの終わりにどう伝えるかを見る。atTurnEnd はターンが終わるまでに変わった後の CI の結果
 async function noticesAfterTurn(
   $: Parameters<Parameters<typeof test>[1]>[0],
   on: Parameters<Parameters<typeof test>[1]>[1],
-  atTurnEnd: { conclusion?: string; status?: string },
+  atTurnEnd: Check[],
+  atTurnStart: Check[] = [{ conclusion: "SUCCESS" }],
 ): Promise<{ during: string[]; after: string[] }> {
-  let check: { conclusion?: string; status?: string } = {
-    conclusion: "SUCCESS",
-  };
+  let checks = atTurnStart;
   let head = "sha1";
   const submitted: string[] = [];
   const clock = mock.clock(on);
@@ -153,7 +154,7 @@ async function noticesAfterTurn(
           number: 353,
           state: "OPEN",
           url: URL,
-          statusCheckRollup: [check],
+          statusCheckRollup: checks,
           reviews: [
             {
               author: { login: "copilot-pull-request-reviewer" },
@@ -171,8 +172,8 @@ async function noticesAfterTurn(
   await clock.advance(5000);
   const during = [...submitted];
 
-  check = atTurnEnd;
-  if (atTurnEnd.conclusion !== "SUCCESS") head = "sha2";
+  checks = atTurnEnd;
+  if (atTurnEnd.some((c) => c.conclusion !== "SUCCESS")) head = "sha2";
   await $.turn.complete({
     turnId: "t1",
     answer: "",
@@ -185,24 +186,31 @@ async function noticesAfterTurn(
 }
 
 test("ターン中に CI が通っても、終わるまでに push して走り直していれば起こさない", async ($, on) => {
-  const { during, after } = await noticesAfterTurn($, on, {
-    status: "IN_PROGRESS",
-  });
+  const { during, after } = await noticesAfterTurn($, on, [
+    { status: "IN_PROGRESS" },
+  ]);
   expect(during).toEqual([]);
   expect(after).toEqual([]);
 });
 
 test("ターン中に CI が通り、終わっても通ったままなら、終わってから 1 回だけ起こす", async ($, on) => {
-  const { during, after } = await noticesAfterTurn($, on, {
-    conclusion: "SUCCESS",
-  });
+  const { during, after } = await noticesAfterTurn($, on, [
+    { conclusion: "SUCCESS" },
+  ]);
   expect(during).toEqual([]);
   expect(after.length).toBe(1);
   expect(after[0]).toContain("PR #353 の CI が全て完了し");
 });
 
+test("CI が 1 つも付いていない PR は、完了ではなく、結果が無いと伝える", async ($, on) => {
+  const { after } = await noticesAfterTurn($, on, [], []);
+  expect(after.length).toBe(1);
+  expect(after[0]).toContain("PR #353 には CI の結果が 1 つも付いておらず");
+  expect(after[0]).not.toContain("全て完了");
+});
+
 test("ターン中に CI が落ち、終わっても落ちたままなら、終わってから起こす", async ($, on) => {
-  const { after } = await noticesAfterTurn($, on, { conclusion: "FAILURE" });
+  const { after } = await noticesAfterTurn($, on, [{ conclusion: "FAILURE" }]);
   expect(after.length).toBe(1);
   expect(after[0]).toContain("PR #353 の CI が fail した");
 });
