@@ -109,6 +109,8 @@ EOF
 
 画像・動画は `gh` の `--attach` で上げる (gh 2.99 以降。`gh pr create` / `gh pr edit` / `gh pr comment` にある)。本文の `![alt](./before.png)` と同じパスを `--attach './before.png#<alt>'` で渡すと、gh がアップロード先の URL に書き換える。本文に参照が無いファイルは末尾に足される。1 回に 50 ファイルまで。gh は相対パスをカレントディレクトリから解決するので、画像のあるディレクトリで実行するか、本文と `--attach` のパスをそろえる。
 
+動画は本文に書いた `./x.mp4` が URL に置き換わらず、URL だけが末尾に足される (alt も付けず `--attach ./x.mp4` で渡す)。プレーヤーで出るのは URL だけの段落なので、作った後に `gh pr view <N> --json body --jq .body` で本文を取り直し、末尾の URL を見せたい所へ独立した段落として移して `gh pr edit <N> --body-file` で戻す。
+
 ```bash
 cd <画像のあるディレクトリ> && CLAUDE_GIT_SKILL=pr-create gh pr create --title "..." --body-file /tmp/body.md \
   --attach './live.png#live の表示' --attach './replay.png#replay の表示'
