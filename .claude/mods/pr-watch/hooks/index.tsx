@@ -1,5 +1,5 @@
 import type { EngineInterface, Register } from "claude-code";
-import { type CiState, ciSummaryOf } from "./ci";
+import { ciSummaryOf } from "./ci";
 import { countCopilotReviews, type Review, reviewSettled } from "./reviews";
 import {
   afterFailure,
@@ -26,7 +26,6 @@ type Threads = { total: number; resolved: number };
 type Watched = {
   prNumber: number;
   prUrl?: string;
-  lastCi?: CiState;
   notifiedReview: boolean;
   notifiedCiFail: boolean;
   // この PR でチェックを一度でも見たか。見た後の 0 件は push 直後の未登録として待つ
@@ -42,6 +41,10 @@ let currentNumber: number | undefined;
 let pollerStarted = false;
 // タイマーと prompt.submit から同時に走ると通知が多重化するため直列化する
 let polling = false;
+// 本体のターン中か。ターン中に起こしても終わるまで列で待たされ、その間の push で中身が古くなる
+let turnRunning = false;
+// ターン中に伝えるのを見送った PR。ターンが終わったら間隔を待たずに取り直し、その時点の状態で決める
+const heldNotices = new Set<number>();
 let schedule: Schedule = initialSchedule;
 let tick = 0;
 let hint: string | undefined;
@@ -97,6 +100,19 @@ async function wake($: EngineInterface, text: string): Promise<void> {
     return;
   }
   await $.prompt.submit({ text });
+}
+
+function canNotify(prNumber: number): boolean {
+  if (turnRunning) heldNotices.add(prNumber);
+  return !turnRunning;
+}
+
+// ターンが終わっていれば、見送っていた PR を取り出す
+function takeHeld(): ReadonlySet<number> {
+  if (turnRunning) return new Set();
+  const held = new Set(heldNotices);
+  heldNotices.clear();
+  return held;
 }
 
 async function refetch($: EngineInterface): Promise<void> {
@@ -168,8 +184,13 @@ async function pollOnce($: EngineInterface): Promise<void> {
   const head = await run(["git", "rev-parse", "HEAD"]);
   const upstream = await run(["git", "rev-parse", "@{upstream}"]);
   schedule = observeLocal(schedule, [branch, head, upstream].join(" "));
-  if (due(schedule, Date.now())) await pollCurrent($, run, branch);
-  await pollOthers($);
+  const held = takeHeld();
+  if (
+    due(schedule, Date.now()) ||
+    (currentNumber !== undefined && held.has(currentNumber))
+  )
+    await pollCurrent($, run, branch);
+  await pollOthers($, held);
 }
 
 async function pollCurrent(
@@ -217,9 +238,12 @@ async function pollCurrent(
 }
 
 // 今いるブランチ以外の購読中の PR も、マージ・クローズ・CI・レビューを拾う
-async function pollOthers($: EngineInterface): Promise<void> {
+async function pollOthers(
+  $: EngineInterface,
+  held: ReadonlySet<number>,
+): Promise<void> {
   let subs = await loadSubs($);
-  const targets = dueOthers(subs, currentNumber, Date.now());
+  const targets = dueOthers(subs, currentNumber, Date.now(), held);
   if (targets.length === 0) return;
   for (const s of targets) {
     subs = deferred(subs, s.number, Date.now());
@@ -338,25 +362,27 @@ async function onOpen(
   const doneKey = `notified-done:${w.prNumber}`;
   if (!allDone) {
     if (await $.store.get(doneKey)) await $.store.set(doneKey, "");
-  } else if (!(await $.store.get(doneKey))) {
+  } else if (!(await $.store.get(doneKey)) && canNotify(w.prNumber)) {
     await $.store.set(doneKey, "1");
+    // CI が 1 つも無いのは合格ではないので、テストが通ったと読める文にしない
+    const ciText =
+      ci === "none"
+        ? "には CI の結果が 1 つも付いておらず (CI の無いリポジトリか、変更したファイルが CI の走る条件に入っていない)"
+        : "の CI が全て完了し";
     await wake(
       $,
-      `PR #${w.prNumber} の CI が全て完了し、Copilot レビューの未解決スレッドも無い。flow 中なら flow の手順に従い次のフェーズへ進め。`,
+      `PR #${w.prNumber} ${ciText}、Copilot レビューの未解決スレッドも無い。flow 中なら flow の手順に従い次のフェーズへ進め。`,
     );
   }
 
-  if (ci !== w.lastCi) {
-    // fail から抜けたら通知済みフラグを戻し、次の fail も拾えるようにする
-    if (ci !== "fail") w.notifiedCiFail = false;
-    if (ci === "fail" && !w.notifiedCiFail) {
-      w.notifiedCiFail = true;
-      await wake(
-        $,
-        `PR #${w.prNumber} の CI が fail した。gh pr checks ${w.prNumber} で原因を確認し、修正して push せよ。`,
-      );
-    }
-    w.lastCi = ci;
+  // fail から抜けたら通知済みフラグを戻し、次の fail も拾えるようにする
+  if (ci !== "fail") w.notifiedCiFail = false;
+  else if (!w.notifiedCiFail && canNotify(w.prNumber)) {
+    w.notifiedCiFail = true;
+    await wake(
+      $,
+      `PR #${w.prNumber} の CI が fail した。gh pr checks ${w.prNumber} で原因を確認し、修正して push せよ。`,
+    );
   }
 
   // 増分ではなく未解決スレッドの有無で判定する (監視開始前に到着したレビューも拾うため)
@@ -372,6 +398,7 @@ async function onOpen(
     if (unresolved === "?") return;
     // モジュールのリロードで通知済みフラグが消えないよう store に持たせる
     if ((await $.store.get(notifyKey)) === unresolved) return;
+    if (!canNotify(w.prNumber)) return;
     await $.store.set(notifyKey, unresolved);
     w.notifiedReview = true;
     await wake(
@@ -420,6 +447,19 @@ export const register: Register = (on) => {
   on("prompt.submit", ($, e, next) => {
     ensurePoller($);
     void poll($);
+    return next(e);
+  });
+
+  on("turn.start", (_$, e, next) => {
+    if (e.agentId === undefined) turnRunning = true;
+    return next(e);
+  });
+
+  on("turn.complete", ($, e, next) => {
+    if (e.agentId === undefined) {
+      turnRunning = false;
+      void poll($);
+    }
     return next(e);
   });
 
