@@ -55,3 +55,12 @@ trust_level = "trusted"
 
 [history]
 persistence = "save-all"
+
+# Native attachment delivery guard
+[[hooks.Stop]]
+[[hooks.Stop.hooks]]
+type = "command"
+command = '''python3 -c "import os,runpy; from pathlib import Path; runpy.run_path(str(Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex')/'attachment-guard.py'),run_name='__main__')"'''
+commandWindows = '''python -c "import os,runpy; from pathlib import Path; runpy.run_path(str(Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex')/'attachment-guard.py'),run_name='__main__')"'''
+timeout = 10
+statusMessage = "Checking native file attachments"
