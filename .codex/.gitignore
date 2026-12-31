@@ -7,3 +7,6 @@
 !/skills/.gitkeep
 !/skills/gh-pr-review-fix/
 !/skills/gh-pr-review-fix/**
+!/AGENTS.md
+!/attachment-guard.py
+!/attachment-guard-test.py
