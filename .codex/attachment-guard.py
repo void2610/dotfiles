@@ -59,6 +59,8 @@ def native_receipt(path):
     if not path:
         return False
     pending = {}
+    accepted = {}
+    reads = {}
     verified = False
     try:
         with Path(path).open(encoding="utf-8") as fh:
@@ -72,12 +74,22 @@ def native_receipt(path):
                     continue
                 if event.get("type") == "event_msg" and p.get("type") in ("task_started", "turn_started", "user_message"):
                     pending.clear()
+                    accepted.clear()
+                    reads.clear()
                     verified = False
                 if event.get("type") != "response_item":
                     continue
                 kind = p.get("type", "")
                 if kind in ("function_call", "custom_tool_call", "mcp_tool_call"):
-                    if p.get("name") in ("mcp__codex_apps__user_message_send_message", "mcp__user_message__send_message"):
+                    name = p.get("name")
+                    if name in ("mcp__codex_apps__user_message_read_read_messages", "mcp__user_message__read_messages"):
+                        try:
+                            args = json.loads(p.get("arguments", "{}")) if isinstance(p.get("arguments"), str) else p.get("arguments", {})
+                            if args.get("message_id") in accepted:
+                                reads[p.get("call_id")] = args["message_id"]
+                        except (ValueError, AttributeError, TypeError):
+                            pass
+                    if name in ("mcp__codex_apps__user_message_send_message", "mcp__user_message__send_message"):
                         try:
                             args = json.loads(p.get("arguments", "{}")) if isinstance(p.get("arguments"), str) else p.get("arguments", {})
                             ids = args.get("library_file_ids", [])
@@ -87,12 +99,21 @@ def native_receipt(path):
                             pass
                 elif kind in ("function_call_output", "custom_tool_call_output", "mcp_tool_call_output"):
                     ids = pending.pop(p.get("call_id"), None)
+                    read_id = reads.pop(p.get("call_id"), None)
+                    if read_id:
+                        result = p.get("output", p.get("result", {}))
+                        for record in payloads(result if isinstance(result, (dict, list)) else {"output": result}):
+                            msg = record.get("message")
+                            if isinstance(msg, dict) and msg.get("message_id") == read_id:
+                                files = [a for a in msg.get("attachment_reactions", []) if a.get("type") == "file" and a.get("attachment_id")]
+                                if len(files) >= len(accepted[read_id]):
+                                    verified = True
                     if ids:
                         result = p.get("output", p.get("result", {}))
                         for receipt in payloads(result if isinstance(result, (dict, list)) else {"output": result}):
                             returned = receipt.get("submitted_library_file_ids", [])
                             if receipt.get("status") == "accepted" and receipt.get("channel") == "chatgpt" and receipt.get("message_id") and set(returned) == ids:
-                                verified = True
+                                accepted[receipt["message_id"]] = ids
         return verified
     except (OSError, ValueError, TypeError):
         return False

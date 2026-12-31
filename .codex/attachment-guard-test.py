@@ -46,11 +46,14 @@ class AttachmentGuardTests(unittest.TestCase):
             def decide(rows):
                 transcript.write_text("\n".join(json.dumps(r) for r in rows),encoding="utf-8")
                 return guard.decide({"last_assistant_message":"添付しました","transcript_path":str(transcript)})
-            self.assertEqual(decide([send,output]),{})
+            read=event("function_call",name="mcp__codex_apps__user_message_read_read_messages",call_id="c2",arguments=json.dumps({"message_id":"msg-example"}))
+            read_result=event("function_call_output",call_id="c2",output=json.dumps({"message":{"message_id":"msg-example","attachment_reactions":[{"type":"file","attachment_id":"attach-example"}]}}))
+            self.assertEqual(decide([send,output])["decision"],"block")
+            self.assertEqual(decide([send,output,read,read_result]),{})
             self.assertEqual(decide([output])["decision"],"block")
             self.assertEqual(decide([event("function_call",name="exec_command",call_id="c1",arguments=json.dumps(args)),output])["decision"],"block")
             self.assertEqual(decide([send,event("function_call_output",call_id="c1",output=json.dumps({**receipt,"submitted_library_file_ids":["libfile-other"]}))])["decision"],"block")
-            self.assertEqual(decide([send,output,{"type":"event_msg","payload":{"type":"task_started"}}])["decision"],"block")
+            self.assertEqual(decide([send,output,read,read_result,{"type":"event_msg","payload":{"type":"task_started"}}])["decision"],"block")
 
 if __name__=="__main__":
     unittest.main()
