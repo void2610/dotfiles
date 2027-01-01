@@ -6,6 +6,7 @@ import { explainDiffNote } from "./explain-diff-trigger";
 import { ghStackHelpNote } from "./gh-stack-help";
 import { gitSkillDeny } from "./git-skill-enforcer";
 import { playModeDeny } from "./play-mode-guard";
+import { isHumanPrompt } from "./prompt-origin";
 import { resetRestackNote } from "./reset-restack-hint";
 import { taskContractNote } from "./task-contract-trigger";
 import { enterWorktreeDeny, worktreeAddDeny } from "./worktree-guard";
@@ -14,10 +15,11 @@ import { enterWorktreeDeny, worktreeAddDeny } from "./worktree-guard";
 // そのためイベント登録と $ の呼び出しは本ファイルに閉じ、機能本体は各ファイルの純関数に置く
 export const register: Register = (on) => {
   on("prompt.submit", async ($, e, next) => {
+    if (!isHumanPrompt(e.origin.kind)) return next(e);
     const run: Run = (argv, init) => $.process.run(argv, init);
     const notes = [
       taskContractNote(e.text),
-      explainDiffNote(e.text, e.origin.kind),
+      explainDiffNote(e.text),
       resetRestackNote(e.text),
       await ghStackHelpNote(run, e.text),
     ].filter((n): n is string => n !== undefined);
